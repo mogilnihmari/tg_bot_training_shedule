@@ -1,6 +1,9 @@
 import os
 import sys
 import time
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
 import requests
 from dotenv import load_dotenv
 
@@ -19,11 +22,20 @@ MAX_ATTEMPTS = 3      # скільки разів пробувати відпр�
 RETRY_WAIT = 5        # пауза перед повторною спробою, секунд
 PAUSE_BETWEEN = 2     # пауза між опитуваннями, секунд
 
+# Періоди, коли опитування НЕ відправляються (обидві дати включно)
+SKIP_PERIODS = [
+    (date(2026, 12, 26), date(2027, 1, 1)),  # новорічні свята
+]
+
 POLLS = [
     {"question": "❓Хто буде присутнім на тренуванні на 9:00?", "options": ["✅Так", "❌Ні"]},
     {"question": "❓Хто буде присутнім на тренуванні на 10:00?", "options": ["✅Так", "❌Ні"]},
     {"question": "❓Хто буде присутнім на тренуванні на 19:45?", "options": ["✅Так", "❌Ні"]},
 ]
+
+
+def is_paused(today):
+    return any(start <= today <= end for start, end in SKIP_PERIODS)
 
 
 def send_poll(poll_data):
@@ -46,7 +58,6 @@ def send_poll(poll_data):
                 return True
 
             print(f"❌ Спроба {attempt}: помилка Telegram: {result}")
-            # Якщо Telegram просить зачекати (429 Too Many Requests)
             retry_after = result.get("parameters", {}).get("retry_after")
             if retry_after:
                 wait = retry_after + 1
@@ -77,5 +88,10 @@ def send_all_polls():
 
     print("🎉 Усі опитування відправлено")
 
+
+today = datetime.now(ZoneInfo("Europe/Kiev")).date()  # дата за Києвом
+if is_paused(today):
+    print(f"⏸ {today}: пауза, опитування не відправляються")
+    sys.exit(0)
 
 send_all_polls()
